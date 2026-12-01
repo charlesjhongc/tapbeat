@@ -204,45 +204,65 @@
       color: #ff8855;
     }
 
-    .bpm-controls {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      margin-bottom: 1.2rem;
-    }
-
-    .adj-btn {
-      background: none;
-      border: 1px solid #242424;
-      color: #484848;
-      width: 2.5rem;
-      height: 2.5rem;
-      border-radius: 50%;
+    /* ── BPM slider ───────────────────────────────── */
+    .bpm-slider {
+      --pct: 50%;
+      -webkit-appearance: none;
+      appearance: none;
+      width: min(320px, 84vw);
+      height: 2.75rem;
+      background: transparent;
       cursor: pointer;
-      font-size: 0.85rem;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: border-color 0.12s, color 0.12s;
+      margin-bottom: 1.4rem;
       -webkit-tap-highlight-color: transparent;
     }
 
-    .adj-btn:hover { border-color: #444; color: #999; }
-    .adj-btn:active { border-color: #ff6b35; color: #ff6b35; }
+    .bpm-slider:focus { outline: none; }
 
-    .adj-btn.wide {
-      width: 3rem;
-      border-radius: 1.5rem;
-      font-size: 0.7rem;
-      letter-spacing: 0.02em;
+    .bpm-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 3px;
+      background: linear-gradient(to right, #ff6b35 var(--pct), #242424 var(--pct));
     }
 
-    .adj-divider {
-      width: 1px;
-      height: 1.1rem;
+    .bpm-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 28px;
+      height: 28px;
+      margin-top: -11px;
+      border-radius: 50%;
+      background: #ddd;
+      box-shadow: 0 2px 8px #000;
+      transition: transform 0.1s, background 0.1s;
+    }
+
+    .bpm-slider:active::-webkit-slider-thumb {
+      transform: scale(1.15);
+      background: #ff6b35;
+    }
+
+    .bpm-slider::-moz-range-track {
+      height: 6px;
+      border-radius: 3px;
       background: #242424;
-      margin: 0 0.2rem;
     }
+
+    .bpm-slider::-moz-range-progress {
+      height: 6px;
+      border-radius: 3px;
+      background: #ff6b35;
+    }
+
+    .bpm-slider::-moz-range-thumb {
+      width: 28px;
+      height: 28px;
+      border: none;
+      border-radius: 50%;
+      background: #ddd;
+      box-shadow: 0 2px 8px #000;
+    }
+
+    .bpm-slider:active::-moz-range-thumb { background: #ff6b35; }
 
     .time-sig-row {
       display: flex;
@@ -269,39 +289,6 @@
       background: #1c1c1c;
       color: #bbb;
     }
-
-    /* ── BPM inline input ────────────────────────── */
-    .bpm-display[role="button"] {
-      cursor: text;
-    }
-
-    .bpm-display[role="button"]:hover {
-      color: #ccc;
-    }
-
-    .bpm-input {
-      display: none;
-      font-size: clamp(5rem, 20vw, 10rem);
-      font-weight: 700;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: -0.02em;
-      font-family: inherit;
-      background: none;
-      border: none;
-      border-bottom: 2px solid #ff6b35;
-      color: #fff;
-      text-align: center;
-      width: 4ch;
-      outline: none;
-      -webkit-appearance: none;
-      -moz-appearance: textfield;
-    }
-
-    .bpm-input::-webkit-inner-spin-button,
-    .bpm-input::-webkit-outer-spin-button { -webkit-appearance: none; }
-
-    .bpm-input.visible { display: block; }
   </style>
 </head>
 <body>
@@ -331,21 +318,14 @@
 
   <!-- ── METRONOME VIEW ────────────────────────────── -->
   <div id="view-metro" class="view">
-    <div class="bpm-display" id="metro-bpm" role="button" tabindex="0" title="Click to edit BPM">120</div>
-    <input class="bpm-input" id="bpm-input" type="number" min="20" max="300" aria-label="BPM value">
+    <div class="bpm-display" id="metro-bpm">120</div>
     <div class="bpm-label">BPM</div>
+
+    <input class="bpm-slider" id="bpm-slider" type="range" min="20" max="300" step="1" value="120" aria-label="BPM">
 
     <div class="beat-dots" id="beat-dots"></div>
 
     <button class="big-btn" id="play-btn" aria-label="Start or stop metronome">START</button>
-
-    <div class="bpm-controls">
-      <button class="adj-btn wide" data-delta="-10">−10</button>
-      <button class="adj-btn" data-delta="-1">−</button>
-      <div class="adj-divider"></div>
-      <button class="adj-btn" data-delta="+1">+</button>
-      <button class="adj-btn wide" data-delta="+10">+10</button>
-    </div>
 
     <div class="time-sig-row" id="time-sig-row">
       <button class="sig-btn" data-beats="2">2/4</button>
@@ -478,38 +458,26 @@ let schedTimerId   = null;
 let rafId          = null;
 let beatQueue      = [];   // { beat, audioTime }
 
+const MIN_BPM = 20;
+const MAX_BPM = 300;
+
 const metroBpmEl  = document.getElementById('metro-bpm');
-const bpmInputEl  = document.getElementById('bpm-input');
+const bpmSlider   = document.getElementById('bpm-slider');
 const beatDotsEl  = document.getElementById('beat-dots');
 const playBtn     = document.getElementById('play-btn');
 
-function clampBPM() { metroBPM = Math.max(20, Math.min(300, metroBPM)); }
-function renderMetroBPM() { metroBpmEl.textContent = metroBPM; }
+function clampBPM() { metroBPM = Math.max(MIN_BPM, Math.min(MAX_BPM, metroBPM)); }
 
-// ── BPM inline edit ──────────────────────────────────
-function enterBPMEdit() {
-  bpmInputEl.value = metroBPM;
-  metroBpmEl.style.display = 'none';
-  bpmInputEl.classList.add('visible');
-  bpmInputEl.focus();
-  bpmInputEl.select();
+function renderMetroBPM() {
+  metroBpmEl.textContent = metroBPM;
+  bpmSlider.value = metroBPM;
+  bpmSlider.style.setProperty('--pct', (metroBPM - MIN_BPM) / (MAX_BPM - MIN_BPM) * 100 + '%');
 }
 
-function commitBPMEdit() {
-  const val = parseInt(bpmInputEl.value);
-  if (!isNaN(val)) { metroBPM = val; clampBPM(); }
-  bpmInputEl.classList.remove('visible');
-  metroBpmEl.style.display = '';
+// ── BPM slider ───────────────────────────────────────
+bpmSlider.addEventListener('input', () => {
+  metroBPM = parseInt(bpmSlider.value);
   renderMetroBPM();
-}
-
-metroBpmEl.addEventListener('click', enterBPMEdit);
-metroBpmEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') enterBPMEdit(); });
-
-bpmInputEl.addEventListener('blur', commitBPMEdit);
-bpmInputEl.addEventListener('keydown', e => {
-  if (e.key === 'Enter') { e.preventDefault(); bpmInputEl.blur(); }
-  if (e.key === 'Escape') { bpmInputEl.value = metroBPM; bpmInputEl.blur(); }
 });
 
 function renderDots() {
@@ -522,29 +490,50 @@ function renderDots() {
 }
 
 // ── Audio ────────────────────────────────────────────
+let clickBuf  = null;
+let accentBuf = null;
+
+// Wood-block style click: two damped resonant modes plus a short noise
+// transient, normalised and soft-clipped so it sits right at full scale.
+function makeClick(ctx, f1, f2) {
+  const sr  = ctx.sampleRate;
+  const len = Math.floor(sr * 0.06);
+  const buf = ctx.createBuffer(1, len, sr);
+  const d   = buf.getChannelData(0);
+
+  let peak = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    d[i] = Math.sin(2 * Math.PI * f1 * t) * Math.exp(-t / 0.012)
+         + Math.sin(2 * Math.PI * f2 * t) * Math.exp(-t / 0.005) * 0.6
+         + (Math.random() * 2 - 1)        * Math.exp(-t / 0.0015) * 0.5;
+    peak = Math.max(peak, Math.abs(d[i]));
+  }
+
+  const DRIVE = 2.5;
+  const norm  = Math.tanh(DRIVE);
+  for (let i = 0; i < len; i++) d[i] = Math.tanh(DRIVE * d[i] / peak) / norm * 0.98;
+  return buf;
+}
+
 function getCtx() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (!audioCtx) {
+    // iOS: play through the silent switch like a media app
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
+    clickBuf  = makeClick(audioCtx, 1000, 2500);
+    accentBuf = makeClick(audioCtx, 1600, 3900);
+  }
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
 }
 
 function scheduleClick(time, isAccent) {
-  const ctx  = getCtx();
-  const osc  = ctx.createOscillator();
-  const gain = ctx.createGain();
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-
-  osc.type = 'sine';
-  osc.frequency.value = isAccent ? 1400 : 880;
-
-  gain.gain.setValueAtTime(0.001, time);
-  gain.gain.exponentialRampToValueAtTime(isAccent ? 0.65 : 0.38, time + 0.002);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.045);
-
-  osc.start(time);
-  osc.stop(time + 0.05);
+  const ctx = getCtx();
+  const src = ctx.createBufferSource();
+  src.buffer = isAccent ? accentBuf : clickBuf;
+  src.connect(ctx.destination);
+  src.start(time);
 }
 
 // ── Lookahead scheduler ──────────────────────────────
@@ -634,15 +623,6 @@ playBtn.addEventListener('pointerup',   () => playBtn.classList.remove('pressed'
 playBtn.addEventListener('pointerleave',() => playBtn.classList.remove('pressed'));
 playBtn.addEventListener('click', toggleMetronome);
 
-// ── BPM adjust ───────────────────────────────────────
-document.querySelectorAll('.adj-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    metroBPM += parseInt(btn.dataset.delta);
-    clampBPM();
-    renderMetroBPM();
-  });
-});
-
 // ── Time signature ────────────────────────────────────
 document.querySelectorAll('.sig-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -668,7 +648,8 @@ document.addEventListener('keydown', e => {
       toggleMetronome();
     }
   }
-  if (currentMode === 'metronome') {
+  // A focused slider already handles arrow keys natively
+  if (currentMode === 'metronome' && e.target !== bpmSlider) {
     if (e.code === 'ArrowUp')    { metroBPM++; clampBPM(); renderMetroBPM(); }
     if (e.code === 'ArrowDown')  { metroBPM--; clampBPM(); renderMetroBPM(); }
   }
@@ -697,6 +678,7 @@ document.addEventListener('keydown', requestWakeLock);
 
 // ── Init ─────────────────────────────────────────────
 renderDots();
+renderMetroBPM();
 requestWakeLock();
 </script>
 </body>
