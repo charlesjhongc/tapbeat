@@ -493,26 +493,36 @@ function renderDots() {
 let clickBuf  = null;
 let accentBuf = null;
 
-// Wood-block style click: two damped resonant modes plus a short noise
-// transient, normalised and soft-clipped so it sits right at full scale.
-function makeClick(ctx, f1, f2) {
+// Mechanical pendulum metronome. Each partial is [freq Hz, amp, decay τ s].
+// The tick is the escapement: bright, inharmonic metal partials that die
+// in a few ms. The accent adds the small bell that rings on beat one.
+const TICK_PARTIALS = [[1700, 0.4, 0.010], [3100, 1.0, 0.006], [5200, 0.7, 0.004], [7400, 0.5, 0.003]];
+const BELL_PARTIALS = [[1100, 0.25, 0.30], [2200, 0.8, 0.25], [2650, 0.5, 0.18], [3400, 0.4, 0.12], [4400, 0.3, 0.08]];
+
+// Sum damped partials plus a high-passed noise snap, then normalise and
+// soft-clip so the sound sits right at full scale.
+function renderSound(ctx, dur, partials) {
   const sr  = ctx.sampleRate;
-  const len = Math.floor(sr * 0.06);
+  const len = Math.floor(sr * dur);
   const buf = ctx.createBuffer(1, len, sr);
   const d   = buf.getChannelData(0);
 
   let peak = 0;
+  let prevNoise = 0;
   for (let i = 0; i < len; i++) {
     const t = i / sr;
-    d[i] = Math.sin(2 * Math.PI * f1 * t) * Math.exp(-t / 0.012)
-         + Math.sin(2 * Math.PI * f2 * t) * Math.exp(-t / 0.005) * 0.6
-         + (Math.random() * 2 - 1)        * Math.exp(-t / 0.0015) * 0.5;
-    peak = Math.max(peak, Math.abs(d[i]));
+    const noise = Math.random() * 2 - 1;
+    let s = (noise - prevNoise) * Math.exp(-t / 0.0008) * 0.8;
+    prevNoise = noise;
+    for (const [f, a, tau] of partials) s += Math.sin(2 * Math.PI * f * t) * a * Math.exp(-t / tau);
+    d[i] = s;
+    peak = Math.max(peak, Math.abs(s));
   }
 
+  // Headroom so an accent's bell tail overlapping the next tick doesn't clip
   const DRIVE = 2.5;
   const norm  = Math.tanh(DRIVE);
-  for (let i = 0; i < len; i++) d[i] = Math.tanh(DRIVE * d[i] / peak) / norm * 0.98;
+  for (let i = 0; i < len; i++) d[i] = Math.tanh(DRIVE * d[i] / peak) / norm * 0.9;
   return buf;
 }
 
@@ -521,8 +531,8 @@ function getCtx() {
     // iOS: play through the silent switch like a media app
     if (navigator.audioSession) navigator.audioSession.type = 'playback';
     audioCtx  = new (window.AudioContext || window.webkitAudioContext)();
-    clickBuf  = makeClick(audioCtx, 1000, 2500);
-    accentBuf = makeClick(audioCtx, 1600, 3900);
+    clickBuf  = renderSound(audioCtx, 0.05, TICK_PARTIALS);
+    accentBuf = renderSound(audioCtx, 1.0,  [...TICK_PARTIALS, ...BELL_PARTIALS]);
   }
   if (audioCtx.state === 'suspended') audioCtx.resume();
   return audioCtx;
